@@ -1,0 +1,12 @@
+{
+  "id": "./", "start_url": "./", "scope": "./", "lang": "ja",
+  "name": "白嶺ダウンヒル", "short_name": "白嶺",
+  "description": "雪山の頂上から麓の街まで自転車で駆け下りるレースゲーム",
+  "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "landscape",
+  "background_color": "#12336b", "theme_color": "#0a1a33", "categories": ["games"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
