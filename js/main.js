@@ -13,6 +13,7 @@ import { Fx } from './fx.js';
 import { Sound } from './audio.js';
 import { clamp, lerp, damp, smooth, noise2 } from './noise.js';
 import { touch, upright, playMode, setupApp } from './app.js';
+import { setupOnline } from './online.js';
 
 const $ = (i) => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const qs = new URLSearchParams(location.search), manual = qs.has('manual');
@@ -42,7 +43,7 @@ const sun = new THREE.DirectionalLight(SUN_COLOR, 5.6), SH = 105;
 sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.06; sun.shadow.radius = 2.2;
 Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 10, far: 700 }); scene.add(sun, sun.target);
 
-let scale = 1, fx, nature, crowd, player;
+let scale = 1, fx, nature, crowd, player, net;
 const rivals = [], snd = new Sound();
 function resize() {
   const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), k = Math.min(dpr, Math.sqrt(Q.px / (w * h))) * scale;
@@ -77,7 +78,7 @@ async function load() {
   await P(0.92, 0.95, '最後の点検をしています')(1);
   resetRace(); G.state = 'title';
   for (const t of [1650, 4100, 4700, 5320, 6200]) { player.reset(t, 0); G.state = 'race'; frame(0.016, true); await P(0.95, 1)(t / 6200); }
-  toTitle(); $('load').classList.add('off'); last = performance.now();
+  net = setupOnline({ G, rivals, player: () => player, say, fmt, store, title: toTitle, run: () => { playMode(); snd.start(); quick(); }, refresh: showResult }); toTitle(); net.invited(); $('load').classList.add('off'); last = performance.now();
   if (!manual) requestAnimationFrame(loop);
   window.__ready = true;
 }
@@ -88,7 +89,7 @@ function showBest() {
 }
 function resetRace() {
   Object.assign(G, { time: 0, clock: 0, go: false, finished: false, pow: 0.35, boosting: false, draft: false, cpI: 0, maxV: 0, airBest: 0, jumpBest: 0, kI: 0, tricks: 0, crashes: 0, count: 0, intro: 0, endT: 0, rank: 4 });
-  player.reset(-5.003, 1.55); rivals.forEach((r) => r.reset()); fx.tr.length = 0; camI.snap = true; $('list').replaceChildren(); $('msg').replaceChildren();
+  player.reset(...(G.grid || [-5.003, 1.55])); rivals.forEach((r) => r.reset()); fx.tr.length = 0; camI.snap = true; $('list').replaceChildren(); $('msg').replaceChildren();
   for (const r of [player, ...rivals]) { r.rider.root.quaternion.identity(); r.pose(1, 1, true); }
 }
 
@@ -112,7 +113,7 @@ function say(a, b, c = '', ms = 1600) {
 // ---------------- 入力 ----------------
 const K = {}, KM = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'j', ShiftLeft: 'b', ShiftRight: 'b', KeyX: 'b' };
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey) return;
+  if (e.metaKey || e.ctrlKey || e.target.tagName === 'INPUT' || !$('room').hidden) return;
   const k = KM[e.code], run = ['race', 'count', 'intro'].includes(G.state);
   if (k && run) { K[k] = 1; e.preventDefault(); }
   if (e.repeat) return;
@@ -165,13 +166,14 @@ function cycleCam() { G.camMode = (G.camMode + 1) % 3; store.set('cam', G.camMod
 function begin() { playMode(); snd.start(); resetRace(); G.state = 'intro'; document.body.dataset.s = 'intro'; document.activeElement?.blur?.(); }
 function endIntro() { if (G.state !== 'intro') return; G.state = 'count'; G.count = 3.6; G.lastC = 4; camI.snap = true; document.body.dataset.s = 'race'; }
 function pause(force) {
+  if (G.net) { if (force !== true && ['race', 'count'].includes(G.state)) { $('pause').hidden = !$('pause').hidden; $('pT').textContent = 'メニュー'; $('retry').hidden = true; $('quit').textContent = net.host ? '部屋をとじる' : '部屋を出る'; } return; } $('pT').textContent = '一時停止'; $('retry').hidden = false; $('quit').textContent = 'タイトルへ';
   if (G.state === 'pause') { if (force === true) return; G.state = G.back; $('pause').hidden = true; snd.ctx?.resume(); return; }
   if (!['race', 'count'].includes(G.state)) return;
   G.back = G.state; G.state = 'pause'; $('pause').hidden = false; snd.ctx?.suspend(); $('resume').focus();
 }
 function toTitle() { $('pause').hidden = true; $('result').hidden = true; snd.ctx?.resume(); resetRace(); G.state = 'title'; document.body.dataset.s = 'title'; showBest(); }
 function quick() { playMode(); $('pause').hidden = true; $('result').hidden = true; snd.ctx?.resume(); resetRace(); G.state = 'intro'; endIntro(); document.activeElement?.blur?.(); }
-$('start').onclick = begin; $('again').onclick = quick; $('retry').onclick = quick; $('toTitle').onclick = toTitle; $('quit').onclick = toTitle; $('resume').onclick = () => pause(); $('skip').onclick = endIntro;
+$('start').onclick = begin; $('again').onclick = () => (G.net ? net.start() : quick()); $('retry').onclick = quick; $('toTitle').onclick = () => (G.net ? (net.host ? net.lobby() : net.quit()) : toTitle()); $('quit').onclick = () => (G.net ? net.quit() : toTitle()); $('resume').onclick = () => pause(); $('skip').onclick = endIntro;
 $('camB').onclick = (e) => { cycleCam(); e.currentTarget.blur(); }; $('pauB').onclick = () => pause();
 $('full').onclick = (e) => { e.currentTarget.blur(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
 document.querySelectorAll('[data-lv]').forEach((e) => { e.onclick = () => { G.lv = e.dataset.lv; G.level = LEVELS[G.lv]; store.set('lv', G.lv); showBest(); }; });
@@ -180,15 +182,17 @@ document.querySelectorAll('[data-q]').forEach((e) => { e.onclick = () => { if (e
 function finish() {
   G.finished = true; G.endT = 0; G.fin = G.time; const r = G.rank; snd.horn(); snd.roar = 1.6; fx.confetti(player.pos.clone().add(V(0, 0, -18)));
   const old = store.get('best.' + G.lv, null); G.rec = !old || G.time < old.time; if (G.rec) store.set('best.' + G.lv, { time: G.time, rank: r });
+  if (G.net) net.goal(G.time);
   say(r === 1 ? '優勝！' : r + '位でゴール', fmt(G.time) + (G.rec && old ? '　自己ベスト更新' : ''), r <= 3 ? 'gold' : '', 4200);
 }
 function showResult() {
+  const on = G.net, wait = on ? net.running() : 0, again = G.state === 'finish'; if (on) { G.rank = 1 + rivals.filter((r) => r.done && r.done < G.fin).length; $('pause').hidden = true; } $('again').hidden = !!on && !net.host; $('again').disabled = wait > 0; $('again').textContent = on ? (wait ? 'あと' + wait + '人 走っています' : 'もう一度走る') : 'もう一度走る'; $('toTitle').textContent = on ? (net.host ? '控え室へ' : '部屋を出る') : 'タイトルへ'; $('rWait').textContent = on && !net.host ? '次のレースは、部屋の親が始めます。' : '';
   G.state = 'finish'; document.body.dataset.s = 'finish'; $('rRank').textContent = G.rank; $('rTime').textContent = fmt(G.time);
   $('rHead').textContent = G.rank === 1 ? '白嶺を制した' : G.rank <= 3 ? '表彰台に立った' : G.rank <= 6 ? '入賞まで駆け抜けた' : '麓まで駆け下りた';
-  const rows = [...rivals.map((r) => ({ n: r.info.name, c: r.info.jacket, t: r.done || G.clock + Math.max(0.2, (C.FINISH - r.t) / Math.max(r.v, 14)) })), { n: 'あなた', c: '#ff4a12', t: G.fin, me: 1 }].sort((a, b) => a.t - b.t);
-  $('rList').replaceChildren(...rows.map((x, i) => { const l = document.createElement('li'); if (x.me) l.className = 'me'; l.style.setProperty('--c', x.c); for (const [c, s] of [['p', i + 1], ['n', x.n], ['g', i ? '+' + (x.t - rows[0].t).toFixed(2) : fmt(x.t)]]) { const e = document.createElement('span'); e.className = c; e.textContent = s; l.append(e); } return l; }));
+  const rows = [...rivals.map((r) => ({ n: r.info.name, c: r.info.jacket, t: r.done || Math.max(G.clock, G.fin) + Math.max(0.2, (C.FINISH - r.t) / Math.max(r.v, 14)), run: on && !r.done, h: r.human })), { n: 'あなた', c: G.myC || '#ff4a12', t: G.fin, me: 1 }].sort((a, b) => a.t - b.t);
+  $('rList').replaceChildren(...rows.map((x, i) => { const l = document.createElement('li'); l.className = x.me ? 'me' : x.h ? 'hu' : ''; l.style.setProperty('--c', x.c); for (const [c, s] of [['p', i + 1], ['n', x.n], ['g', x.run ? '走行中' : i ? '+' + (x.t - rows[0].t).toFixed(2) : fmt(x.t)]]) { const e = document.createElement('span'); e.className = c; e.textContent = s; l.append(e); } return l; }));
   $('rV').textContent = Math.round(G.maxV * 3.6); $('rA').textContent = Math.round(G.jumpBest); $('rT').textContent = G.tricks; $('rC').textContent = G.crashes;
-  $('rB').textContent = G.rec ? 'この難しさの自己ベストです' : '自己ベスト ' + fmt(store.get('best.' + G.lv, { time: G.time }).time); $('result').hidden = false; $('again').focus();
+  $('rB').textContent = G.rec ? 'この難しさの自己ベストです' : '自己ベスト ' + fmt(store.get('best.' + G.lv, { time: G.time }).time); $('result').hidden = false; if (!again) $('again').focus();
 }
 
 // ---------------- カメラ ----------------
@@ -259,8 +263,8 @@ function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = 0.12;
   set('rank', String(G.rank)); set('alt', Math.round(p.pos.y).toLocaleString('en-US')); set('left', (Math.max(0, C.TOTAL_PATH - C.sample('ds', clamp(p.t, 0, C.FINISH))) / 1000).toFixed(1)); $('draft').classList.toggle('on', G.draft);
   const x = $('prof').getContext('2d'); x.clearRect(0, 0, prof.w, prof.h); x.drawImage(prof.b, 0, 0); const dot = (t, r) => { x.beginPath(); x.arc(prof.X(t), prof.Y(t), r, 0, 7); x.fill(); };
-  for (const r of rivals) { x.fillStyle = r.info.jacket; dot(r.t, 5); } x.fillStyle = '#fff'; dot(p.t, 12); x.fillStyle = '#ff4a12'; dot(p.t, 9);
-  const L = [...rivals.map((r) => ({ n: r.info.name, c: r.info.jacket, t: r.t, s: r.done ? 1e5 - r.done : r.t, d: r.done })), { n: 'あなた', c: '#ff4a12', t: p.t, s: G.finished ? 1e5 - G.fin : p.t, me: 1 }].sort((a, b) => b.s - a.s), me = L.findIndex((q) => q.me);
+  for (const r of rivals) { x.fillStyle = r.info.jacket; dot(r.t, 5); } x.fillStyle = '#fff'; dot(p.t, 12); x.fillStyle = G.myC || '#ff4a12'; dot(p.t, 9);
+  const L = [...rivals.map((r) => ({ n: r.info.name, c: r.info.jacket, t: r.t, s: r.done ? 1e5 - r.done : r.t, d: r.done })), { n: 'あなた', c: G.myC || '#ff4a12', t: p.t, s: G.finished ? 1e5 - G.fin : p.t, me: 1 }].sort((a, b) => b.s - a.s), me = L.findIndex((q) => q.me);
   const show = L.map((q, i) => [q, i]).filter(([, i]) => i < 3 || Math.abs(i - me) <= 1).slice(0, 6), e = $('list');
   while (e.children.length < show.length) { const l = document.createElement('li'); l.append(document.createElement('span'), document.createElement('span'), document.createElement('span')); e.append(l); }
   while (e.children.length > show.length) e.lastChild.remove();
@@ -271,8 +275,9 @@ function hud(dt) {
 const H = 1 / 120, side = V(), hc = V(); let acc = 0;
 function sim(dt) {
   const p = player; readInput();
-  if (G.state === 'count') { G.count -= dt; const c = Math.ceil(G.count - 0.6); if (c !== G.lastC) { G.lastC = c; if (c > 0) { snd.beep(false); say(String(c), '', 'num', 900); } else { snd.beep(true); snd.roar = 1; say('GO!', '', 'num go', 1000); G.state = 'race'; G.go = true; } } }
-  if (G.state === 'race' || G.state === 'finish') G.clock += dt; if (G.state === 'race') { if (G.finished) G.endT += dt; else G.time += dt; }
+  if (G.state === 'count') { G.count = G.net ? 0.6 - net.clock() : G.count - dt; const c = Math.ceil(G.count - 0.6); if (c !== G.lastC) { G.lastC = c; if (c > 0) { snd.beep(false); say(String(c), '', 'num', 900); } else { snd.beep(true); snd.roar = 1; say('GO!', '', 'num go', 1000); G.state = 'race'; G.go = true; } } }
+  if (G.state === 'race' || G.state === 'finish') G.clock = G.net ? net.clock() : G.clock + dt; if (G.state === 'race') { if (G.finished) G.endT += dt; else G.time = G.net ? G.clock : G.time + dt; }
+  G.lead = null; if (G.net) { G.lead = p.t; for (const r of rivals) if (r.human && !r.auto) G.lead = Math.max(G.lead, r.t); net.tick(); }
   G.boosting = I.boost && G.pow > 0 && G.go && !G.finished && !p.crash && !p.air; if (G.boosting) G.power(-dt * 0.30); else if (G.go && !p.crash) G.power(dt * 0.012);
   G.draft = false; for (const r of rivals) { const d = r.t - p.t; if (d > 1.5 && d < 13 && Math.abs(r.u - C.toU(p.pos.x, p.pos.z)) < 1.5) G.draft = G.go && !G.finished; } if (G.draft) G.power(dt * 0.05);
   acc += dt; let n = 0; while (acc >= H && n < 14) { p.step(H, I, G); for (const r of rivals) r.step(H, G, rivals, p); collide(); acc -= H; n++; } if (n >= 14) acc = 0;
@@ -303,12 +308,12 @@ function collide() {
 }
 function frame(dt, quiet) {
   const run = G.state !== 'pause', p = player; if (run) { U.uTime.value += dt; sim(dt); }
-  const al = clamp(acc / H, 0, 1); if (run) { p.pose(al, dt); for (const r of rivals) { const d = r.pos.distanceTo(cam.position); r.rider.root.visible = d < 900; r.pose(al, dt, d < 260); } }
+  const al = clamp(acc / H, 0, 1); if (run) { p.pose(al, dt); for (const r of rivals) { const d = r.pos.distanceTo(cam.position); r.rider.root.visible = d < 900 && (d > 2.1 || G.state === 'title' || G.finished); r.pose(al, dt, d < 260); } }
   camera(run ? dt : 1e-3); p.rider.head.visible = p.rider.bib.visible = !(G.camMode === 2 && ['race', 'count', 'pause'].includes(G.state) && !p.crash && !G.finished); p.rider.fp.value = p.rider.head.visible ? 0 : 1;
   U.uPlayer.value.copy(p.rider.root.position).y += 1; sky.position.copy(cam.position); shadows(); nature.update(cam.position); crowd.update(cam.position, dt, p.pos);
   const tun = p.t > C.TUNNEL[0] && p.t < C.TUNNEL[1], alt = cam.position.y; if (run) fx.update(dt, cam.position, camVel, tun ? 0 : lerp(0.12, 1, smooth(2130, 2500, alt)) * (0.55 + 0.45 * smooth(3000, 3700, alt)));
   pipe.speed = damp(pipe.speed, G.state === 'race' ? smooth(16, 44, p.speed) : 0, 4, dt); renderer.info.reset(); pipe.render(scene, cam, dt); if (quiet) return;
-  if (['race', 'count'].includes(G.state)) hud(dt);
+  if (['race', 'count'].includes(G.state)) hud(dt); if (G.net) net.names(cam); if (G.net && G.state === 'finish' && (G.refT = (G.refT || 0) + dt) > 1) { G.refT = 0; showResult(); }
   if (run) snd.update(dt, { v: G.state === 'race' ? p.speed : 0, air: p.air || p.crash > 0, deep: p.deep || 0, dirt: p.dirt || 0, skid: (p.drift ? 0.7 : 0) + Math.abs(p.slip || 0) * 0.08, crowd: crowd.near, heli: clamp(1 - cam.position.distanceTo(crowd.heli.position) / 160, 0, 1), tunnel: tun, quiet: G.state !== 'race', music: ['race', 'count', 'intro'].includes(G.state), level: G.rank < 4 ? 1 : 0.5 });
 }
 let last = 0, fA = 16, fN = 0;
@@ -321,5 +326,5 @@ addEventListener('resize', () => { if (fx) resize(); if (upright()) pause(true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); snd.ctx?.suspend(); } else if (G.state !== 'pause') snd.ctx?.resume(); });
 addEventListener('pointerdown', () => { if (snd.ctx && snd.ctx.state !== 'running' && G.state !== 'pause') snd.ctx.resume(); }); // 電話などで止まった音を戻す
 setupApp(() => ['intro', 'count', 'race', 'pause', 'finish'].includes(G.state));
-window.__g = { G, C, U, THREE, cam, scene, renderer, pipe, rivals, sun, frame, begin, endIntro, showResult, quick, camI, get player() { return player; }, get crowd() { return crowd; }, get fx() { return fx; }, stat: () => ({ fA, scale, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+window.__g = { get net() { return net; }, G, C, U, THREE, cam, scene, renderer, pipe, rivals, sun, frame, begin, endIntro, showResult, quick, camI, get player() { return player; }, get crowd() { return crowd; }, get fx() { return fx; }, stat: () => ({ fA, scale, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 load().catch((e) => { console.error(e); $('ltext').textContent = '読み込みに失敗しました。通信を確かめて、ページを開き直してください。'; });

@@ -1,7 +1,7 @@
 // 電波が無くても遊べるように、一式をスマホの中に控える係。中身を直したら VER の数字を上げる
-const VER = 2, NAME = 'hakurei-' + VER, FONT = 'hakurei-font';
+const VER = 3, NAME = 'hakurei-' + VER, FONT = 'hakurei-font';
 const T = 'https://cdn.jsdelivr.net/npm/three@0.180.0/';
-const OWN = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', ...['app', 'audio', 'common', 'course', 'crowd', 'fx', 'main', 'nature', 'noise', 'race', 'render', 'rider', 'terrain', 'town'].map((n) => 'js/' + n + '.js')];
+const OWN = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', ...['app', 'audio', 'common', 'course', 'crowd', 'fx', 'main', 'nature', 'net', 'noise', 'online', 'race', 'render', 'rider', 'terrain', 'town'].map((n) => 'js/' + n + '.js')];
 const LIB = [T + 'build/three.module.js', T + 'build/three.core.js', T + 'examples/jsm/utils/BufferGeometryUtils.js'];
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const c = await caches.open(NAME); await c.addAll([...OWN.map((u) => new Request(u, { cache: 'reload' })), ...LIB]); await self.skipWaiting();

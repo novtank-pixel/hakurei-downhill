@@ -6,7 +6,7 @@ const home = /\.github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const installed = () => ['fullscreen', 'standalone'].some((m) => matchMedia('(display-mode:' + m + ')').matches && !document.fullscreenElement) || navigator.standalone === true;
 
 // LINEの中の画面ではホーム画面に追加できないので、いつものブラウザで開き直す
-if (home && / Line\//.test(ua) && !/openExternalBrowser/.test(location.search)) location.replace(location.pathname + '?openExternalBrowser=1');
+if (home && / Line\//.test(ua) && !/openExternalBrowser/.test(location.search)) location.replace(location.pathname + '?openExternalBrowser=1' + location.hash);
 
 export const upright = () => touch && innerHeight > innerWidth * 1.25; // 縦に持っている
 

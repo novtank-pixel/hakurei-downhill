@@ -129,6 +129,35 @@ h1{font:900 clamp(42px,6.2vw,84px)/1.04 var(--jp);letter-spacing:-.01em}
 @media(max-height:560px){#title p{margin:6px 0 10px}.row{margin-top:6px}h1{font-size:38px}#best{margin-top:6px}.keys{display:none}}
 @media(max-height:440px) and (orientation:landscape){#title p,#title h1 br{display:none}h1{font-size:44px}#title{background:linear-gradient(90deg,rgba(8,24,54,.80),rgba(8,24,54,.42) 38%,transparent 62%);justify-content:center}
 #result{grid-template-columns:minmax(0,1fr) minmax(0,340px);padding-top:2vh;padding-bottom:2vh;align-content:center}#rHead{font-size:24px}#rBig{font-size:96px;margin:8px 0 10px}#rBig small{font-size:38px}#rBig em{font-size:26px}.st{margin:8px 0 10px;gap:0 18px}.st b{font-size:26px}#rList{font-size:13px}#rList li{height:min(27px,7.4vh)}.touch #spd{font-size:54px}#pwl{display:none}#msg{top:25vh}}
+button:disabled{opacity:.55}
+#multi small{display:block;font-size:12px;line-height:1.3;font-weight:700;margin-bottom:2px}
+#multi button{padding:0 11px;min-height:40px}
+#multi button+button{margin-left:6px}
+@media(max-height:760px) and (min-width:821px){h1{font-size:min(6.2vw,9.5vh)}#title p{margin:8px 0 10px;font-size:15px}.keys{margin-top:10px;gap:0 14px}}
+#room{position:fixed;inset:0;z-index:12;display:grid;place-items:center;overflow:auto;touch-action:auto;padding:16px max(16px,env(safe-area-inset-left));background:rgba(6,18,40,.62)}
+#ask,#lobby{width:min(760px,100%);padding:20px 24px;border-radius:8px;background:#0f2748}
+#ask{max-width:440px}
+#ask b{font:900 24px/1.3 var(--jp)}
+#ask p,#lobby p{font-size:14px;margin:6px 0}
+#ask label{display:flex;align-items:center;gap:12px;margin-top:10px;font-weight:700}
+#ask label input{margin-left:auto}
+input{font:700 20px/1.2 var(--jp);width:9.5em;height:46px;padding:0 12px;border:0;border-radius:4px;background:#fff;color:var(--deep);user-select:text;-webkit-user-select:text}
+input:focus-visible{outline:3px solid var(--gold)}
+#aMsg{color:var(--gold);min-height:1.6em}
+#lobby{display:grid;grid-template-columns:auto 1fr;gap:10px 28px}
+#rNo{display:block;font:italic 900 84px/1 var(--num);color:var(--gold);margin:2px 0 12px}
+#seats{list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px;font-weight:700}
+#seats li{display:flex;justify-content:space-between;gap:8px;padding:5px 10px;border-left:6px solid var(--c);background:rgba(8,22,46,.72);white-space:nowrap}
+#seats .me{background:rgba(255,255,255,.16)}
+#seats i{font:500 12px/2 var(--jp);opacity:.8}
+#tags{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+#tags b{position:absolute;left:0;top:0;padding:1px 8px;font-size:13px;white-space:nowrap;background:rgba(8,22,46,.66);border-bottom:3px solid var(--c)}
+[data-s=finish] #tags{display:none}
+#net{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:13;padding:2px 14px;font-size:12.5px;font-weight:700;background:rgba(200,60,30,.88);border-radius:4px;pointer-events:none}
+#rList .hu{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
+#rWait{font-size:14px;font-weight:700;margin-top:8px}
+@media(max-width:620px){#lobby{grid-template-columns:1fr}}
+@media(max-height:440px) and (orientation:landscape){#ask,#lobby{padding:12px 20px}#ask>p:first-of-type{display:none}#rNo{font-size:64px}#title .row{margin-top:5px}}
 @media(prefers-reduced-motion:reduce){.m{animation:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
@@ -140,7 +169,7 @@ h1{font:900 clamp(42px,6.2vw,84px)/1.04 var(--jp);letter-spacing:-.01em}
 <section id="title" class="scr">
   <h1>白嶺<br>ダウンヒル</h1>
   <p>標高3,842mの雪の頂から、麓の街まで一気に駆け下りる。氷河を越え、細い山道をたどり、旧市街の路地と階段を抜ける。11人のライバルより先にゴールへ飛び込もう。</p>
-  <div class="row" id="go"><button id="start" class="pri">スタート</button><button id="inst" hidden>ホーム画面に置く</button></div>
+  <div class="row" id="go"><button id="start" class="pri">スタート</button><div id="multi"><small>みんなで対戦（7人まで）</small><button id="mk">部屋をつくる</button><button id="jn">部屋にはいる</button></div><button id="inst" hidden>ホーム画面に置く</button></div>
   <div class="row"><span>難しさ</span><button data-lv="easy">やさしい</button><button data-lv="normal">ふつう</button><button data-lv="pro">プロ</button></div>
   <div class="row"><span>画質</span><button data-q="auto">自動</button><button data-q="high">高</button><button data-q="mid">中</button><button data-q="low">軽い</button></div>
   <div id="best"></div>
@@ -165,8 +194,11 @@ h1{font:900 clamp(42px,6.2vw,84px)/1.04 var(--jp);letter-spacing:-.01em}
 <ol id="howI" hidden><li>Safariの下（または上）にある共有ボタン（四角から上向きの矢印）を押す</li><li>「ホーム画面に追加」を選ぶ</li><li>右上の「追加」を押す</li><li>ホーム画面にできたアイコンから開く</li></ol>
 <ol id="howA" hidden><li>右上（または右下）のメニュー（点が3つ、または線が3本）を押す</li><li>「ホーム画面に追加」か「インストール」を選ぶ</li><li>ホーム画面にできたアイコンから開く</li></ol>
 <button id="howX" class="pri">とじる</button></div></div>
-<div id="pause" hidden><b>一時停止</b><button id="resume" class="pri">つづける</button><button id="retry">最初から走る</button><button id="quit">タイトルへ</button></div>
-<section id="result" hidden><div><div id="rHead"></div><div id="rBig"><span id="rRank"></span><em>位</em><small id="rTime"></small></div><div id="rB"></div><div class="st"><span><b id="rV"></b>km/h 最高速</span><span><b id="rA"></b>m 最長ジャンプ</span><span><b id="rT"></b>回 技</span><span><b id="rC"></b>回 転倒</span></div><div class="row"><button id="again" class="pri">もう一度走る</button><button id="toTitle">タイトルへ</button></div></div><ol id="rList"></ol></section>
+<div id="tags"></div><div id="net" role="status" hidden></div>
+<section id="room" hidden><div id="ask"><b>みんなで走る</b><p>それぞれのスマホで、7人まで一緒に走れます。</p><label>名前<input id="nm" maxlength="8" autocomplete="off" enterkeyhint="go" placeholder="8文字まで"></label><label id="codeW">部屋の番号<input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4けた"></label><p id="aMsg" role="status"></p><div class="row"><button id="aGo" class="pri">部屋をつくる</button><button id="aBack">もどる</button></div></div>
+<div id="lobby" hidden><div><small>部屋の番号</small><b id="rNo"></b><button id="rShare">LINEなどで知らせる</button></div><div><ul id="seats"></ul><p id="rNote" role="status"></p><p>難しさは、それぞれのスマホで選んだものになります。</p><div class="row"><button id="rGo" class="pri">スタート</button><button id="rOut">部屋を出る</button></div></div></div></section>
+<div id="pause" hidden><b id="pT">一時停止</b><button id="resume" class="pri">つづける</button><button id="retry">最初から走る</button><button id="quit">タイトルへ</button></div>
+<section id="result" hidden><div><div id="rHead"></div><div id="rBig"><span id="rRank"></span><em>位</em><small id="rTime"></small></div><div id="rB"></div><div class="st"><span><b id="rV"></b>km/h 最高速</span><span><b id="rA"></b>m 最長ジャンプ</span><span><b id="rT"></b>回 技</span><span><b id="rC"></b>回 転倒</span></div><div class="row"><button id="again" class="pri">もう一度走る</button><button id="toTitle">タイトルへ</button></div><p id="rWait"></p></div><ol id="rList"></ol></section>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
