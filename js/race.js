@@ -14,6 +14,8 @@ function rideNormal(x, z, yaw, out) {
   return out.set(-a * s + b * c, 1, -a * c - b * s).normalize(); // 右は (-c, s)
 }
 // yaw：0 で -z 向き、右回りが正
+// 路地では、倒した体が壁にめり込まない所で止める
+const wallLean = (t, u, l) => { if (!C.inAlley(t)) return l; const s = Math.sign(l), m = Math.asin(clamp((C.hw(t) - u * s - 0.1) / 1.75, 0.03, 0.99)); return s * Math.min(Math.abs(l), m); };
 export class Player {
   constructor(rider) { this.rider = rider; this.pos = V(); this.prev = V(); this.vel = V(); this.nrm = V(0, 1, 0); this.reset(-6, 1.5); }
   reset(t, u, v = 0) {
@@ -51,7 +53,7 @@ export class Player {
       const oy = p.y; p.addScaledVector(v, dt); const g = C.ground(p.x, p.z);
       if (!this.air) { const fall = p.y - g; if (fall > 0.035 + sp * 0.0006) { this.air = true; this.airT = 0; p.y = Math.max(p.y, g); } else { const lift = (g - p.y) / dt; if (lift > 0.6) this.compV += lift * 0.09; p.y = g; } }
       this.speed = Math.hypot(vf, vr); this.dist += vf * dt; this.pitch = Math.asin(clamp(f.y, -1, 1)); this.whip = damp(this.whip, 0, 8, dt); this.flip = 0; this.superm = damp(this.superm, 0, 14, dt);
-      const lat = (vf * yr) / G; this.lean = damp(this.lean, clamp(Math.atan(lat) * 0.92 + this.steer * 0.05, -0.95, 0.95), 9, dt);
+      const lat = (vf * yr) / G; this.lean = damp(this.lean, clamp(Math.atan(lat) * 0.92 + this.steer * 0.05, -0.95, 0.95), 9, dt); this.lean = wallLean(this.t, C.toU(this.pos.x, this.pos.z), this.lean);
       if (pedal && sp < 15 && W.go) this.crank -= dt * clamp(5 + sp * 0.75, 0, 13); else { const e = wrap(-this.crank); this.crank += e * Math.min(1, dt * 6); }
       this.pedaling = pedal && sp < 15; this.crouch = damp(this.crouch, tuck ? 1 : brake ? 0.05 : sp < 12 ? 0.18 : 0.5, 5, dt); this.drift = drift; this.deep = deep; this.dirt = dirt;
       if (sp > 4 && (deep > 0.3 || drift || Math.abs(vr) > 2)) W.power(-deep * 3 * dt);
@@ -126,7 +128,7 @@ export class Rival {
   pose(al, dt, vis) {
     const R = this.rider; R.root.position.lerpVectors(this.prev, this.pos, al); if (!vis) return; const p = R.p, sp = this.v;
     if (this.crash > 0) { const c = this.crash; R.bike.quaternion.setFromAxisAngle(ZA, Math.min(1, c * 3) * 1.45); R.bike.position.set(0.5 * c, 0.1, 0.5); q2.setFromAxisAngle(XA, -Math.min(c, 1.2) * 6.4); R.man.quaternion.setFromAxisAngle(ZA, -Math.min(1, c * 3) * 1.3).multiply(q2); tmp.set(0, 0.95, 0).applyQuaternion(R.man.quaternion); R.man.position.set(-tmp.x, 0.4 - tmp.y, -c - tmp.z); p.loose = 0.8; p.t = c; R.apply(0); return; }
-    const yaw = C.th(this.t) + Math.atan2(this.uv, Math.max(4, sp)); C.groundNormal(this.pos.x, this.pos.z, n); this.nrm.lerp(n, 1 - Math.exp(-14 * dt)).normalize(); const kv = C.curv(this.t); this.lean = damp(this.lean, clamp(Math.atan((sp * sp * kv) / G) * 0.75 + this.uv * 0.05, -0.85, 0.85) * (this.air ? 0.3 : 1), 7, dt);
+    const yaw = C.th(this.t) + Math.atan2(this.uv, Math.max(4, sp)); C.groundNormal(this.pos.x, this.pos.z, n); this.nrm.lerp(n, 1 - Math.exp(-14 * dt)).normalize(); const kv = C.curv(this.t); this.lean = damp(this.lean, clamp(Math.atan((sp * sp * kv) / G) * 0.75 + this.uv * 0.05, -0.85, 0.85) * (this.air ? 0.3 : 1), 7, dt); this.lean = wallLean(this.t, this.u, this.lean);
     if (!this.air) { f.set(Math.sin(yaw), 0, -Math.cos(yaw)); f.addScaledVector(this.nrm, -f.dot(this.nrm)).normalize(); tmp.copy(this.nrm).lerp(UP, 0.35).normalize(); r.crossVectors(f, tmp).normalize(); tmp.crossVectors(r, f); this.pitch = Math.asin(clamp(f.y, -1, 1)); m4.makeBasis(r, tmp, f.negate()); q1.setFromRotationMatrix(m4); } else { this.pitch = damp(this.pitch, Math.atan2(this.vy, sp) * 0.8, 3, dt); q1.setFromAxisAngle(UP, -yaw); q2.setFromAxisAngle(XA, this.pitch); q1.multiply(q2); }
     q2.setFromAxisAngle(ZA, -this.lean - (this.trick ? Math.sin(Math.min(1, this.airT) * Math.PI) * 0.5 : 0)); q1.multiply(q2); R.root.quaternion.slerp(q1, 1 - Math.exp(-16 * dt));
     const ped = sp < 14 && !this.air && this.t < C.FINISH; if (ped) this.crank -= dt * (5 + sp * 0.7); else this.crank += wrap(-this.crank) * Math.min(1, dt * 5); p.crank = this.crank; p.sway = clamp(-this.lean * 0.4 + (ped ? Math.sin(this.crank) * 0.45 : 0), -1, 1); p.crouch = damp(p.crouch, ped ? 0.15 : this.air ? 0.5 : 0.9 - Math.abs(this.lean) * 0.5, 4, dt); p.comp = this.comp; p.look = clamp(kv * 14, -0.5, 0.5); p.steer = clamp(this.uv * 0.02, -0.2, 0.2); p.style = damp(p.style, this.trick && this.airT > 0.15 && this.vy > -14 ? 1 : 0, 9, dt); if (this.t > C.FINISH + 14) { p.style = damp(p.style, this.i < 4 ? 1 : 0, 3, dt); p.crouch = 0; }

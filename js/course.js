@@ -86,7 +86,7 @@ export function kick(t, u) { // ジャンプ台の盛り上がり
 export const inAlley = (t) => t > ALLEY[0] - 6 && t < ALLEY[1];
 export const stairAt = (t) => STAIRS.some(([a, b]) => t > a && t < b);
 // 端の限界（柵・壁）
-export const limit = (t) => hw(t) + (t > TUNNEL[0] - 8 && t < TUNNEL[1] + 8 ? 0.9 : inAlley(t) ? -0.05 : 1.95);
+export const limit = (t) => hw(t) + (t > TUNNEL[0] - 8 && t < TUNNEL[1] + 8 ? 0.9 : inAlley(t) ? -0.2 : 1.95);
 
 // 遠くの山並み
 export function massif(x, z) {

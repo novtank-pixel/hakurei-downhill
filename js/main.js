@@ -192,7 +192,7 @@ function showResult() {
 }
 
 // ---------------- カメラ ----------------
-const camI = { pos: V(), look: V(), yaw: 0, fov: 70, kick: 0, snap: true, oy: 0, sl: -0.4 }, a1 = V(), a2 = V(), a3 = V(), camVel = V(), lastCam = V();
+const camI = { pos: V(), look: V(), yaw: 0, fov: 70, kick: 0, snap: true, oy: 0, sl: -0.4, sh: 0 }, a1 = V(), a2 = V(), a3 = V(), camVel = V(), lastCam = V();
 const wrap = (a) => ((a + Math.PI) % 6.283185 + 6.283185) % 6.283185 - Math.PI;
 function camera(dt) {
   const s = G.state, p = player, rp = p.rider.root.position; let fov = 68, roll = 0; cam.up.set(0, 1, 0);
@@ -222,7 +222,11 @@ function camera(dt) {
       a1.addScaledVector(a2, 10); cam.lookAt(a1); roll = -p.lean * 0.5; fov = 90 + vk * 12;
     } else { // 追いかける
       const near = G.camMode === 1, D = near ? 2.5 : 3.35 + vk * 0.65, H = near ? 1.4 : 1.72, ah = 7; a1.set(rp.x - sx * D, rp.y + H - sl * D * 0.93, rp.z - sz * D);
-      camI.oy = camI.snap ? a1.y : clamp(damp(camI.oy, a1.y, p.air ? 7 : 15, dt), a1.y - 1.1, a1.y + 1.1); if (C.inAlley(-a1.z) || C.inAlley(p.t)) { const ct = -a1.z, m = C.hw(ct) - 0.05, q = clamp(C.toU(a1.x, a1.z), -m, m); a1.x = C.toX(ct, q); } camI.pos.set(a1.x, Math.max(camI.oy, C.ground(a1.x, a1.z) + 0.55), a1.z);
+      camI.oy = camI.snap ? a1.y : clamp(damp(camI.oy, a1.y, p.air ? 7 : 15, dt), a1.y - 1.1, a1.y + 1.1); if (C.inAlley(-a1.z) || C.inAlley(p.t)) { const ct = -a1.z, m = C.hw(ct) - 0.05, q = clamp(C.toU(a1.x, a1.z), -m, m); a1.x = C.toX(ct, q);
+        // 曲がり角の壁が選手を隠す時は、見通せる所まで横へ寄せる
+        let lo = 0, hi = 0; for (const e of [-0.42, 0, 0.42]) { const pt = -rp.z, pw = C.hw(pt) + 0.05, px = C.toX(pt, clamp(C.toU(rp.x, rp.z) + e, -pw, pw)); for (let k = 0.2; k < 1; k += 0.1) { const t = -lerp(rp.z, a1.z, k); if (!C.inAlley(t)) continue; const w = C.hw(t) + 0.05, x = lerp(px, a1.x, k); lo = Math.max(lo, (C.toX(t, -w) - x) / k); hi = Math.min(hi, (C.toX(t, w) - x) / k); } }
+        const sf = lo > -hi ? lo : hi;
+        camI.sh = camI.snap ? sf : damp(camI.sh, sf, 14, dt); a1.x = C.toX(ct, clamp(C.toU(a1.x + camI.sh, a1.z), -m, m)); } else camI.sh = 0; camI.pos.set(a1.x, Math.max(camI.oy, C.ground(a1.x, a1.z) + 0.55), a1.z);
       const n = U.uTime.value * 13, sh = vk * vk * 0.045 * (p.air ? 0.25 : 1) + camI.kick * 0.22; cam.position.set(camI.pos.x + noise2(n, 1) * sh, camI.pos.y + noise2(n, 9) * sh - camI.kick * 0.12, camI.pos.z + noise2(n, 5) * sh);
       a2.set(rp.x + sx * ah, rp.y + (near ? 1.35 : 1.25) + sl * ah * 0.86, rp.z + sz * ah); cam.lookAt(a2); roll = -p.lean * 0.20; fov = (near ? 74 : 67) + smooth(0.15, 1.1, vk) * 27 + (G.boosting ? 6 : 0);
     }
